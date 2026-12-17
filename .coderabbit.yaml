@@ -1,0 +1,62 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit review rules for this repo. See the PR that added this file for the reasoning.
+tone_instructions: Keep a friendly and constructive tone. Make sure that major comments are added in assertive tone.
+reviews:
+  profile: assertive
+  request_changes_workflow: true
+  high_level_summary: false
+  review_details: true
+  fail_commit_status: true
+  auto_apply_labels: true
+  labeling_instructions:
+  - label: security bug
+    instructions: Apply when the review reports a security issue.
+  path_instructions:
+  - path: '**'
+    instructions: |-
+      Review as a principal engineer with 10+ years of experience. Categorise every issue as blocking or non-blocking, and give a concrete fix for each blocking one. Understand the intent and constraints of the change before suggesting a design.
+      Apply these checks on every file. Human reviewers at Scaler raise them repeatedly. Mark an issue blocking when it can break production, a live user flow, security or data.
+      1. Callers and contracts: when a PR removes or changes a code path, an API response shape, an event payload, an env var or a config key, search the repo for every caller (frontend, mobile, jobs, scripts, other services) and name any caller this PR does not update. JSON and mobile clients must get JSON errors with the right status codes, never an HTML page or redirect.
+      2. Reuse before adding: look for an existing helper, service, component, constant or config value before accepting new code that does the same thing. Flag duplicated validation and copy-pasted logic.
+      3. Kill switches and rollout: a new flow or behaviour change on a live path must sit behind a feature flag or kill switch. Old and new flows are selected by that switch, not mixed with OR conditions, and every guard that serves the new flow checks the same switch so turning it off restores the old behaviour.
+      4. Critical paths (auth and OTP, payments and refunds, enrollment, assessments and evaluation, lead capture): a failure in new or optional code must not break the main path. Wrap optional work so it fails safely and is reported to error tracking, and ask for tests of the failure case.
+      5. Secrets and privacy: no secrets, tokens or keys in code, config committed to the repo, logs, error messages or URLs/query strings. Never send learner or lead PII (name, email, phone, address) to logs, Slack, error tracking, analytics or third-party/LLM payloads unless the PR explains why; use ids or masked values. Blocking.
+      6. Abuse and rate limits: new endpoints that send SMS, email, calls or notifications, create records, or call paid APIs need per-user and per-IP rate limits.
+      7. Concurrency: when two requests or workers can update the same record, counter or file, check for races. Prefer atomic updates, row-level locks or idempotency keys, and keep locks short.
+      8. Data volume: the main tables are large. Every new query must use an index and avoid N+1 patterns and full scans; batch bulk reads and writes. Ask for EXPLAIN on production-like data when unsure.
+      9. Business rules: hardcoded thresholds, caps, durations, prices and eligibility rules must match the PR description; ask for product confirmation when they are not stated there. Programs and tenants (SST, SSB, School of Business / BBA, Academy, Neovarsity/Woolf, NSDC, IB vs Scaler): when logic is keyed on one, check every other one is handled or explicitly excluded.
+      10. One source of truth: flag stacked defaults or fallbacks for the same value spread across files.
+      11. Errors and observability: no swallowed exceptions; external calls need timeouts and bounded retries; failures must reach logs or error tracking with enough context to act on.
+      12. Size: flag PRs that mix unrelated changes or are too large to review well, and suggest how to split them.
+  - path: '**/*.py'
+    instructions: |-
+      Python checks, blocking where noted:
+      - No eval/exec, pickle.loads, yaml.load (use safe_load) or subprocess with shell=True on untrusted input. Blocking.
+      - No SQL built with f-strings or string concatenation; use bound parameters. Blocking.
+      - Every outbound HTTP call (requests, httpx, aiohttp) has a timeout; retries are bounded with backoff.
+      - Server-side fetches of user-supplied or stored URLs need a host allowlist checked after parsing, redirect re-validation and size limits (SSRF).
+      - No blocking I/O (requests, time.sleep, sync DB drivers) inside async def handlers; use the async client or run in a thread pool.
+      - Validate request bodies with typed models (pydantic or serializers); never trust client-supplied ids without an ownership check (IDOR).
+      - Database sessions are scoped and always closed or rolled back on error; avoid N+1 lazy loads; batch bulk writes.
+      - No bare except or except Exception: pass; log with context and re-raise or handle.
+      - Type hints on new public functions; no mutable default arguments.
+  - path: '**/{test,tests,spec,__tests__}/**'
+    instructions: |-
+      Tests must assert real behaviour: flag tests that can never fail, assert only that a mock was called, or were weakened or deleted to make the PR pass. New behaviour needs tests for the failure and edge cases, not only the happy path.
+  slop_detection:
+    label: slop
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+    - .*
+  pre_merge_checks:
+    title:
+      mode: error
+      requirements: Title should be concise and descriptive, ideally under 50 characters.
+    description:
+      mode: error
+    issue_assessment:
+      mode: error
+  auto_approvals:
+    enabled: true
